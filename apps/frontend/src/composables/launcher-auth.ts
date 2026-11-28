@@ -33,8 +33,7 @@ export const isLauncherProtocolV2 = (route: QueryRoute) =>
 	getQueryString(route.query.launcher) != null &&
 	getQueryString(route.query.protocol) === LAUNCHER_AUTH_PROTOCOL
 
-export const getLauncherRedirectUrl = (_route: QueryRoute) =>
-	'https://launcher-files.modrinth.com'
+export const getLauncherRedirectUrl = (_route: QueryRoute) => 'https://launcher-files.modrinth.com'
 
 export type LauncherHandoff =
 	| { type: 'external'; url: string }

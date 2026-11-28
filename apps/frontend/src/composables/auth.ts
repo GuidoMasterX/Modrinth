@@ -97,8 +97,7 @@ export const initAuth = async (
 	const oauthCode = normalizeAuthToken(resolvedRoute.query.code)
 	const keepsExistingLauncherSession = isLauncherProtocolV2(resolvedRoute)
 	const isOAuthCallback =
-		resolvedRoute.path === '/auth/sign-in' ||
-		resolvedRoute.path === '/auth/create/oauth'
+		resolvedRoute.path === '/auth/sign-in' || resolvedRoute.path === '/auth/create/oauth'
 	if (
 		oauthCode &&
 		isOAuthCallback &&
@@ -221,13 +220,10 @@ export async function getAuthLinkCode(): Promise<string> {
 	const config = useRuntimeConfig()
 	const token = useAuthCookie().value
 	if (!token) throw new Error('Authentication required')
-	const response = await $fetch<{ code: string }>(
-		`${config.public.apiBaseUrl}auth/link-code`,
-		{
-			method: 'POST',
-			headers: { Authorization: `Bearer ${token}` },
-		},
-	)
+	const response = await $fetch<{ code: string }>(`${config.public.apiBaseUrl}auth/link-code`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}` },
+	})
 	return response.code
 }
 
