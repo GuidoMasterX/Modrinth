@@ -224,6 +224,15 @@ Dispatch the usual reviewer subagent on the branch diff before handoff.
 
 ---
 
+## Review Follow-ups
+
+- [x] Restored `resolvedRoute` and the `isLauncherProtocolV2` import in the website `initAuth`.
+- [x] Restored Minecraft refresh-token redaction in `CensoredString::censor`.
+- [x] Restored the source-listener gate so the managed-content modal does not render a dead switch button.
+- [x] Prefer CF files with real game-version and loader metadata; fall back to metadata-less files only when no strict match exists.
+- [ ] Counterpart lookup should reuse the local fingerprint cache instead of re-reading the jar on every source-pill click.
+- [ ] Decide whether local builds should default telemetry off instead of inheriting upstream's `TRUE` default.
+
 ## Deferred OneLauncher Patches
 
 These were researched and intentionally not implemented this round. Add them only when the trigger fires.
