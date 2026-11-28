@@ -11,6 +11,39 @@ export type VersionEntry = {
 
 const VERSIONS: VersionEntry[] = [
 	{
+		date: `2026-11-28T13:30:00+00:00`,
+		product: 'app',
+		version: '0.2.3-local',
+		body: `## Added
+- Minecraft 26.4 fields in game settings sync.
+
+## Changed
+- The telemetry setting in Privacy settings now controls app analytics.
+- Refreshed instance settings with reset buttons, a save and discard bar, and a recommended Java version.
+- Redesigned the Java installation picker.
+- Redesigned the app directory move flow.
+- Skin previews on the Skins page now load faster.
+- Bulk content updates now start with the largest files.
+- CurseForge files for pre-release game versions now match the base game version.
+
+## Fixed
+- Fixed the source switch confirmation prompt not opening when you clicked a source tag in the Content tab.
+- Fixed source tags on external files not opening the switch prompt when a counterpart exists.
+- Fixed CurseForge identifying some external files as another project.
+- Fixed CurseForge installs preferring files without game-version metadata.
+- Fixed the source tag in the Manage content modal appearing clickable when switching is unavailable.
+- Fixed Java process handshakes hanging on launch.
+- Fixed occasional failures when saving app cache data.
+- Fixed Files tab rows not scaling with the font size setting.
+- Fixed old profile pictures not being removed after changing your avatar.
+
+## Security
+- Replaced Minecraft libraries on launch when they do not match the metadata service.
+- Updated provider linking to use short-lived one-time codes instead of putting your session token in a URL.
+- Updated sign-in to use PKCE.
+- Censored Minecraft refresh tokens in live logs.`,
+	},
+	{
 		date: `2026-11-24T20:34:37+00:00`,
 		product: 'app',
 		version: '0.23.5',
