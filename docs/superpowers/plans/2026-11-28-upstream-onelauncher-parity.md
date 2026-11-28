@@ -208,11 +208,11 @@ Expected: exit 0.
 - [ ] **Step 3: Build the NSIS installer**
 
 Run from `apps/app`: `node node_modules/@tauri-apps/cli/tauri.js build --bundles nsis`
-Expected: `target/release/bundle/nsis/Modrinth App_0.2.2-local_x64-setup.exe`.
+Expected: `target/release/bundle/nsis/Modrinth App_0.2.3-local_x64-setup.exe`.
 
 - [ ] **Step 4: Verify the binary**
 
-Confirm the executable contains `wss://api.modrinth.com`, does not contain `ws://127.0.0.1:8000`, and reports `0.2.2-local`.
+Confirm the executable contains `wss://api.modrinth.com`, does not contain `ws://127.0.0.1:8000`, and reports `0.2.3-local`.
 
 - [ ] **Step 5: Clear caches**
 
