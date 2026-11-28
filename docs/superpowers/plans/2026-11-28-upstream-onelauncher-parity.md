@@ -94,7 +94,7 @@ In `handleSwitchSource`, `await nextTick()` before `confirmSourceSwitchModalRef.
 Launch a dev build, open an unmanaged instance, click a non-locked source pill.
 Expected: the "Switch source?" modal appears immediately, then resolves to available or unavailable.
 
-- [ ] **Step 4: Frontend check**
+- [x] **Step 4: Frontend check**
 
 Run: `pnpm prepr:frontend:lib && pnpm prepr:frontend:app`
 Expected: exit 0.
@@ -127,7 +127,7 @@ Use a single 32-bit accumulator; fold every full 4-byte chunk, then `hash = (has
 
 Change `local-fingerprint-v1` to `local-fingerprint-v2` in `local_fingerprint_cache_key`.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `cargo test -p theseus --lib util::murmur2`
 Expected: all murmur2 tests pass.
@@ -166,7 +166,7 @@ assert_eq!(base_game_version("rd-132211"), "rd-132211");
 assert!(game_version_matches("1.21.1-pre2", "1.21.1"));
 ```
 
-- [ ] **Step 5: Run the tests**
+- [x] **Step 5: Run the tests**
 
 Run: `cargo test -p theseus --lib api::curseforge::normalize`
 Expected: all normalize tests pass.
@@ -182,7 +182,7 @@ Expected: all normalize tests pass.
 
 After collecting `planned`, call `planned.sort_by_key(|download| std::cmp::Reverse(download.file_size()))`.
 
-- [ ] **Step 2: Verify compile and behavior**
+- [x] **Step 2: Verify compile and behavior**
 
 Run: `cargo test -p theseus --lib`
 Expected: all tests pass. Manual check: a multi-update install finishes without a large-file tail.
@@ -195,26 +195,26 @@ Expected: all tests pass. Manual check: a multi-update install finishes without 
 - Build: `apps/app`
 - Clean: `%APPDATA%\ModrinthApp`
 
-- [ ] **Step 1: Rust tests and clippy**
+- [x] **Step 1: Rust tests and clippy**
 
 Run: `cargo test -p theseus --lib && cargo clippy -p theseus -p theseus_gui --all-targets`
 Expected: tests pass; clippy exits 0.
 
-- [ ] **Step 2: Frontend checks**
+- [x] **Step 2: Frontend checks**
 
 Run: `pnpm prepr:frontend:lib && pnpm prepr:frontend:app`
 Expected: exit 0.
 
-- [ ] **Step 3: Build the NSIS installer**
+- [x] **Step 3: Build the NSIS installer**
 
 Run from `apps/app`: `node node_modules/@tauri-apps/cli/tauri.js build --bundles nsis`
 Expected: `target/release/bundle/nsis/Modrinth App_0.2.3-local_x64-setup.exe`.
 
-- [ ] **Step 4: Verify the binary**
+- [x] **Step 4: Verify the binary**
 
 Confirm the executable contains `wss://api.modrinth.com`, does not contain `ws://127.0.0.1:8000`, and reports `0.2.3-local`.
 
-- [ ] **Step 5: Clear caches**
+- [x] **Step 5: Clear caches**
 
 Delete `cache` rows, `%APPDATA%\ModrinthApp\caches`, `meta`, and WebView2 cache directories. Preserve profiles, instances, `store`, settings, cookies, and localStorage.
 
