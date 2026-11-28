@@ -356,7 +356,7 @@ async fn download_planned_projects(
     reporter: &InstallProgressReporter,
     state: &State,
 ) -> crate::Result<Vec<DownloadedBulkProject>> {
-    let planned = plan
+    let mut planned = plan
         .project_updates
         .iter()
         .cloned()
@@ -368,6 +368,9 @@ async fn download_planned_projects(
                 .map(PlannedDownload::DependencyAddition),
         )
         .collect::<Vec<_>>();
+    // Start the largest transfers first so they are not left as a tail after
+    // the small files have already finished.
+    planned.sort_by_key(|download| std::cmp::Reverse(download.file_size()));
     let progress = Arc::new(Mutex::new(BulkDownloadProgress {
         bytes: vec![0; planned.len()],
         completed: 0,

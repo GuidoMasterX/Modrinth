@@ -204,10 +204,7 @@ const hasUpdateListener = computed(() => typeof instance?.vnode.props?.onUpdate 
 const hasSwitchVersionListener = computed(
 	() => typeof instance?.vnode.props?.onSwitchVersion === 'function',
 )
-const hasSwitchSourceListener = computed(
-	() => typeof instance?.vnode.props?.onSwitchSource === 'function',
-)
-const canSwitchSource = computed(() => hasSwitchSourceListener.value && !props.locked)
+const canSwitchSource = computed(() => !props.locked)
 
 const versionNumberRef = ref<HTMLElement | null>(null)
 const compactVersionNumberRef = ref<HTMLElement | null>(null)

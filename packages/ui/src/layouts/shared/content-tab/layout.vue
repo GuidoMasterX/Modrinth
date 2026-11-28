@@ -1199,7 +1199,7 @@ const confirmUnlinkModal = ref<InstanceType<typeof ConfirmUnlinkModal>>()
 							@delete="handleDeleteById"
 							@update="handleUpdateById"
 							@switch-version="handleSwitchVersionById"
-							@switch-source="ctx.switchSource ? handleSwitchSourceById : undefined"
+							@switch-source="handleSwitchSourceById"
 						>
 							<template #empty>
 								<span>{{ formatMessage(messages.noContentFound) }}</span>

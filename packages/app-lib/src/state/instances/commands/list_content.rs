@@ -1405,10 +1405,7 @@ async fn content_files_to_content_items(
     .await?;
     let embedded_metadata =
         super::embedded_content_metadata::resolve_embedded_content_metadata(
-            instance,
-            loader,
-            &files,
-            state,
+            instance, loader, &files, state,
         )
         .await?;
     let instance_path = state.directories.instances_dir().join(&instance.path);
@@ -1826,7 +1823,7 @@ fn local_fingerprint_cache_key(
     size: u64,
     modified_at_ns: u64,
 ) -> String {
-    format!("local-fingerprint-v1-{instance_id}-{size}-{modified_at_ns}-{path}")
+    format!("local-fingerprint-v2-{instance_id}-{size}-{modified_at_ns}-{path}")
 }
 
 async fn cached_local_fingerprint(

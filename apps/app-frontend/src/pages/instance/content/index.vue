@@ -1229,6 +1229,7 @@ async function handleSwitchSource(item: ContentItem) {
 	sourceSwitchLoading.value = true
 	// Show the dialog immediately: resolving the counterpart can involve a
 	// file read and API lookups, which must not delay the prompt.
+	await nextTick()
 	confirmSourceSwitchModalRef.value?.show()
 	try {
 		// Ask the backend which sources hold the exact installed file before

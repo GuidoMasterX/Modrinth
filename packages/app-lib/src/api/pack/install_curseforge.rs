@@ -242,7 +242,13 @@ pub async fn pack_from_manifest(
                 .get(sha1)?
                 .iter()
                 .find(|version| {
-                    version.game_versions.contains(&manifest.minecraft.version)
+                    version.game_versions.is_empty()
+                        || version.game_versions.iter().any(|candidate| {
+                            crate::api::curseforge::normalize::game_version_matches(
+                                candidate,
+                                &manifest.minecraft.version,
+                            )
+                        })
                 })
                 .and_then(|version| {
                     version.files.iter().find(|file| {

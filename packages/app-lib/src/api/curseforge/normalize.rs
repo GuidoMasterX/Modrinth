@@ -319,6 +319,19 @@ pub fn split_file_game_data(
     (versions, loaders)
 }
 
+/// Strips pre-release suffixes so CurseForge snapshots match the base game
+/// version. Keeps snapshot ids such as `rd-132211` intact.
+pub fn base_game_version(version: &str) -> &str {
+    version
+        .split_once('-')
+        .filter(|(base, _)| base.contains('.'))
+        .map_or(version, |(base, _)| base)
+}
+
+pub fn game_version_matches(candidate: &str, target: &str) -> bool {
+    base_game_version(candidate) == base_game_version(target)
+}
+
 /// Compares dotted version strings segment-by-segment, numerically where both
 /// segments parse as numbers.
 fn compare_game_versions(a: &str, b: &str) -> std::cmp::Ordering {
@@ -541,5 +554,15 @@ mod tests {
                 .unwrap();
             assert_eq!(project_loaders(&project), vec![expected.to_string()]);
         }
+    }
+
+    #[test]
+    fn normalizes_game_version_suffixes() {
+        assert_eq!(base_game_version("1.21.1"), "1.21.1");
+        assert_eq!(base_game_version("1.21.1-rc1"), "1.21.1");
+        assert_eq!(base_game_version("1.21.1-pre2"), "1.21.1");
+        assert_eq!(base_game_version("rd-132211"), "rd-132211");
+        assert!(game_version_matches("1.21.1-pre2", "1.21.1"));
+        assert!(!game_version_matches("1.21.2", "1.21.1"));
     }
 }

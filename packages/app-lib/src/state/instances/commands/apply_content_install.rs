@@ -1092,7 +1092,14 @@ async fn curseforge_file_for_context(
     let matching = project
         .latest_files_indexes
         .iter()
-        .filter(|index| index.game_version.as_deref() == Some(game_version))
+        .filter(|index| {
+            index.game_version.as_deref().is_some_and(|version| {
+                crate::api::curseforge::normalize::game_version_matches(
+                    version,
+                    game_version,
+                )
+            })
+        })
         .filter(|index| {
             loader_str == "vanilla"
                 || index.mod_loader.is_none_or(|mod_loader| {

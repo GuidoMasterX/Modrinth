@@ -472,7 +472,14 @@ pub(crate) fn curseforge_latest_compatible_latest<'a>(
     latest
         .latest_files_indexes
         .iter()
-        .filter(|index| index.game_version.as_deref() == Some(game_version))
+        .filter(|index| {
+            index.game_version.as_deref().is_some_and(|version| {
+                crate::api::curseforge::normalize::game_version_matches(
+                    version,
+                    game_version,
+                )
+            })
+        })
         .filter(|index| match index.mod_loader {
             None | Some(0) => true,
             Some(loader) => loader == loader_code,
@@ -664,19 +671,24 @@ pub(crate) fn curseforge_latest_compatible_file<'a>(
     files
         .iter()
         .filter(|file| {
-            file.game_versions
-                .iter()
-                .any(|candidate| candidate == game_version)
+            file.game_versions.is_empty()
+                || file.game_versions.iter().any(|candidate| {
+                    crate::api::curseforge::normalize::game_version_matches(
+                        candidate,
+                        game_version,
+                    )
+                })
         })
         .filter(|file| {
             let (_, game_version_loaders) =
                 crate::api::curseforge::normalize::split_file_game_data(
                     &file.game_versions,
                 );
-            game_version_loaders
-                .iter()
-                .chain(file.loaders.iter())
-                .any(|candidate| candidate.eq_ignore_ascii_case(loader))
+            game_version_loaders.is_empty() && file.loaders.is_empty()
+                || game_version_loaders
+                    .iter()
+                    .chain(file.loaders.iter())
+                    .any(|candidate| candidate.eq_ignore_ascii_case(loader))
         })
         .filter(|file| allowed_release_types.contains(&file.release_type))
         .max_by_key(|file| parse_cf_date(&file.file_date))
