@@ -45,6 +45,12 @@ impl CensoredString {
                     &credentials.offline_profile.id.as_hyphenated().to_string(),
                     "{MINECRAFT_UUID}",
                 );
+            if !credentials.refresh_token.is_empty() {
+                s = s.replace(
+                    &credentials.refresh_token,
+                    "{MINECRAFT_REFRESH_TOKEN}",
+                );
+            }
         }
 
         Self(censor_log_text(s))

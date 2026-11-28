@@ -668,28 +668,40 @@ pub(crate) fn curseforge_latest_compatible_file<'a>(
         ReleaseChannel::Beta => 1..=2,
         ReleaseChannel::Alpha => 1..=3,
     };
-    files
+    let loader_matches = |file: &crate::api::curseforge::structs::CFFile| {
+        let (_, game_version_loaders) =
+            crate::api::curseforge::normalize::split_file_game_data(
+                &file.game_versions,
+            );
+        game_version_loaders.is_empty() && file.loaders.is_empty()
+            || game_version_loaders
+                .iter()
+                .chain(file.loaders.iter())
+                .any(|candidate| candidate.eq_ignore_ascii_case(loader))
+    };
+
+    let strict = files
         .iter()
         .filter(|file| {
-            file.game_versions.is_empty()
-                || file.game_versions.iter().any(|candidate| {
+            !file.game_versions.is_empty()
+                && file.game_versions.iter().any(|candidate| {
                     crate::api::curseforge::normalize::game_version_matches(
                         candidate,
                         game_version,
                     )
                 })
         })
-        .filter(|file| {
-            let (_, game_version_loaders) =
-                crate::api::curseforge::normalize::split_file_game_data(
-                    &file.game_versions,
-                );
-            game_version_loaders.is_empty() && file.loaders.is_empty()
-                || game_version_loaders
-                    .iter()
-                    .chain(file.loaders.iter())
-                    .any(|candidate| candidate.eq_ignore_ascii_case(loader))
-        })
+        .filter(|file| loader_matches(file))
         .filter(|file| allowed_release_types.contains(&file.release_type))
-        .max_by_key(|file| parse_cf_date(&file.file_date))
+        .max_by_key(|file| parse_cf_date(&file.file_date));
+
+    strict.or_else(|| {
+        files
+            .iter()
+            .filter(|file| {
+                file.game_versions.is_empty() && file.loaders.is_empty()
+            })
+            .filter(|file| allowed_release_types.contains(&file.release_type))
+            .max_by_key(|file| parse_cf_date(&file.file_date))
+    })
 }

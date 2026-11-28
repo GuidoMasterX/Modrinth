@@ -10,6 +10,7 @@ import { useAuthCookie } from '@/composables/auth-cookie.ts'
 import { useAuthRoute } from '@/composables/auth-modal.ts'
 import {
 	getQueryString,
+	isLauncherProtocolV2,
 	LAUNCHER_APP_SESSION_QUERY_PARAM,
 	LAUNCHER_AUTH_QUERY_PARAMS,
 } from '@/composables/launcher-auth.ts'
@@ -74,8 +75,9 @@ export const useAuth = async (
 
 export const initAuth = async (
 	oldToken: string | null | undefined = null,
-	_route?: AuthInitRoute,
+	route?: AuthInitRoute,
 ) => {
+	const resolvedRoute = route ?? useRoute()
 	const auth: AuthState = {
 		user: null,
 		token: '',
