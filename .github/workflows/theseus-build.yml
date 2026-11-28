@@ -48,30 +48,35 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   pnpm_config_color: always
 
+permissions: {}
+
 jobs:
   build:
-    name: Build
+    name: Build (${{ matrix.artifact-target-name }})
     env:
       VITE_STRIPE_PUBLISHABLE_KEY: pk_live_51JbFxJJygY5LJFfKLVVldb10HlLt24p421OWRsTOWc5sXYFOnFUXWieSc6HD3PHo25ktx8db1WcHr36XGFvZFVUz00V9ixrCs5
       RUSTC_WRAPPER: 'sccache'
     strategy:
       fail-fast: false
       matrix:
-        platform:
-          [
-            namespace-profile-modrinth-app-macos,
-            namespace-profile-modrinth-app-windows,
-            namespace-profile-modrinth-app-linux,
-          ]
         include:
           - platform: namespace-profile-modrinth-app-macos
             artifact-target-name: universal-apple-darwin
+            rust-target: x86_64-apple-darwin
           - platform: namespace-profile-modrinth-app-windows
             artifact-target-name: x86_64-pc-windows-msvc
+          - platform: namespace-profile-modrinth-app-windows-arm64
+            artifact-target-name: aarch64-pc-windows-msvc
+            rust-target: aarch64-pc-windows-msvc
+            tauri-target-args: --target aarch64-pc-windows-msvc
           - platform: namespace-profile-modrinth-app-linux
             artifact-target-name: x86_64-unknown-linux-gnu
+          - platform: namespace-profile-modrinth-app-linux-arm64
+            artifact-target-name: aarch64-unknown-linux-gnu
 
     runs-on: ${{ matrix.platform }}
+    permissions:
+      contents: read
 
     steps:
       - name: Check out code
@@ -84,19 +89,21 @@ jobs:
         with:
           rustflags: ''
           build-warnings: ''
-          target: ${{ contains(matrix.artifact-target-name, 'darwin') && 'x86_64-apple-darwin' || '' }}
+          target: ${{ matrix.rust-target }}
+          cache: false
 
       - name: Setup mold
         if: contains(matrix.artifact-target-name, 'linux')
         uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1 / Mold 3.0.0
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 # zizmor: ignore[cache-poisoning]
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
 
       - name: Enable Corepack
         run: corepack enable
@@ -155,7 +162,7 @@ jobs:
       - name: Set application version and environment
         shell: bash
         run: |
-          APP_VERSION="${{ inputs.app-version-override }}"
+          APP_VERSION="${INPUTS_APP_VERSION_OVERRIDE}"
           if [ -z "$APP_VERSION" ]; then
             APP_VERSION="$(git describe --tags --always | sed -E 's/-([0-9]+)-(g[0-9a-fA-F]+)$/-canary+\1.\2/')"
           fi
@@ -167,6 +174,8 @@ jobs:
           dasel put -f apps/app-frontend/package.json -t string -v "${APP_VERSION#v}" 'version'
 
           cp "packages/app-lib/.env.${BUILD_ENVIRONMENT}" packages/app-lib/.env
+        env:
+          INPUTS_APP_VERSION_OVERRIDE: ${{ inputs.app-version-override }}
 
       - name: Install dependencies
         run: pnpm install
@@ -216,7 +225,7 @@ jobs:
           [System.Convert]::FromBase64String("$env:DIGICERT_ONE_SIGNER_CLIENT_CERTIFICATE_BASE64") | Set-Content -Path signer-client-cert.p12 -AsByteStream
           $env:DIGICERT_ONE_SIGNER_CREDENTIALS = "$env:DIGICERT_ONE_SIGNER_API_KEY|$PWD\signer-client-cert.p12|$env:DIGICERT_ONE_SIGNER_CLIENT_CERTIFICATE_PASSWORD"
           $env:JAVA_HOME = "$env:JAVA_HOME_17_X64"
-          ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || inputs.app-version-override != '') && 'pnpm --filter=@modrinth/app run tauri build --config tauri-release.conf.json --verbose --bundles "nsis,updater"' || 'pnpm --filter=@modrinth/app run tauri build --config tauri-dev.conf.json --verbose --bundles "nsis,updater" ''--'' --profile release-with-thin-lto' }}
+          ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || inputs.app-version-override != '') && format('pnpm --filter=@modrinth/app run tauri build {0} --config tauri-release.conf.json --verbose --bundles "nsis,updater"', matrix.tauri-target-args) || format('pnpm --filter=@modrinth/app run tauri build {0} --config tauri-dev.conf.json --verbose --bundles "nsis,updater" ''--'' --profile release-with-thin-lto', matrix.tauri-target-args) }}
           Remove-Item -Path signer-client-cert.p12 -ErrorAction SilentlyContinue
         if: contains(matrix.artifact-target-name, 'windows')
         env:
@@ -244,6 +253,9 @@ jobs:
             target/release/bundle/nsis/Modrinth App_*-setup.exe*
             target/release-with-thin-lto/bundle/nsis/Modrinth App (dev-*)_*-setup.exe*
             target/release/bundle/nsis/Modrinth App_*-setup.nsis.zip*
+            target/aarch64-pc-windows-msvc/release/bundle/nsis/Modrinth App_*-setup.exe*
+            target/aarch64-pc-windows-msvc/release-with-thin-lto/bundle/nsis/Modrinth App (dev-*)_*-setup.exe*
+            target/aarch64-pc-windows-msvc/release/bundle/nsis/Modrinth App_*-setup.nsis.zip*
 
       - name: Remove bundles from cached target directory
         if: always()
@@ -263,6 +275,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
+          persist-credentials: false
 
       - name: Send Slack notification
         run: node .github/scripts/notify-app-build.mjs

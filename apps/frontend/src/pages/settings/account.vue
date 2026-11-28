@@ -412,7 +412,7 @@
 					}}</span>
 				</label>
 				<div>
-					<Button @click="$refs.changeEmailModal.show()">
+					<Button @click="openChangeEmail">
 						<template v-if="auth.user.email">
 							<EditIcon />
 							{{ formatMessage(messages.changeEmailButton) }}
@@ -439,17 +439,7 @@
 					</span>
 				</label>
 				<div>
-					<Button
-						@click="
-							() => {
-								oldPassword = ''
-								newPassword = ''
-								confirmNewPassword = ''
-								removePasswordMode = false
-								$refs.managePasswordModal.show()
-							}
-						"
-					>
+					<Button @click="openPasswordModal">
 						<KeyIcon />
 						<template v-if="auth.user.has_password">{{
 							formatMessage(messages.changePasswordButton)
@@ -484,7 +474,7 @@
 					}}</span>
 				</label>
 				<div>
-					<Button @click="$refs.manageProvidersModal.show()">
+					<Button @click="openManageProviders">
 						<SettingsIcon /> {{ formatMessage(messages.manageProvidersButton) }}
 					</Button>
 				</div>
@@ -512,7 +502,7 @@
 		<section id="delete-account" class="universal-card">
 			<h2>{{ formatMessage(messages.deleteAccountSectionTitle) }}</h2>
 			<p>{{ formatMessage(messages.deleteAccountSectionDescription) }}</p>
-			<Button type="colored" color="red" native-type="button" @click="$refs.modal_confirm.show()">
+			<Button type="colored" color="red" native-type="button" @click="openDeleteAccount">
 				<TrashIcon />
 				{{ formatMessage(messages.deleteAccountButton) }}
 			</Button>
@@ -565,6 +555,7 @@ import TwoFactorAuthCodeInput from '~/components/ui/auth/TwoFactorAuthCodeInput.
 import { forgetStoredAccount } from '~/composables/accounts.ts'
 import { getAuthLinkCode, getAuthUrl, removeAuthProvider } from '~/composables/auth.ts'
 import { useAuthCookie } from '~/composables/auth-cookie.ts'
+import { ensurePrivileged, isReauthCancelled, runPrivileged } from '~/composables/reauth.ts'
 
 definePageMeta({
 	middleware: 'auth',
@@ -876,7 +867,25 @@ const messages = defineMessages({
 })
 
 const changeEmailModal = ref()
+const manageProvidersModal = ref()
+const modal_confirm = ref()
 const email = ref(auth.value.user.email)
+
+async function openChangeEmail() {
+	if (!(await ensurePrivileged(Boolean(auth.value.user.email)))) return
+	changeEmailModal.value.show()
+}
+
+async function openManageProviders() {
+	if (!(await ensurePrivileged())) return
+	manageProvidersModal.value.show()
+}
+
+async function openDeleteAccount() {
+	if (!(await ensurePrivileged())) return
+	modal_confirm.value.show()
+}
+
 async function saveEmail() {
 	if (!email.value) {
 		return
@@ -884,20 +893,24 @@ async function saveEmail() {
 
 	startLoading()
 	try {
-		await useBaseFetch(`auth/email`, {
-			method: 'PATCH',
-			body: {
-				email: email.value,
-			},
-		})
+		await runPrivileged(async () => {
+			await useBaseFetch(`auth/email`, {
+				method: 'PATCH',
+				body: {
+					email: email.value,
+				},
+			})
+		}, Boolean(auth.value.user.email))
 		changeEmailModal.value.hide()
 		await useAuth(auth.value.token)
 	} catch (err) {
-		addNotification({
-			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
-			type: 'error',
-		})
+		if (!isReauthCancelled(err)) {
+			addNotification({
+				title: formatMessage(commonMessages.errorNotificationTitle),
+				text: err.data ? err.data.description : err,
+				type: 'error',
+			})
+		}
 	}
 	stopLoading()
 }
@@ -906,6 +919,9 @@ async function handleRemoveAuthProvider(provider) {
 	try {
 		await removeAuthProvider(provider)
 	} catch (error) {
+		if (isReauthCancelled(error)) {
+			return
+		}
 		handleError(error)
 	}
 }
@@ -924,6 +940,16 @@ const removePasswordMode = ref(false)
 const oldPassword = ref('')
 const newPassword = ref('')
 const confirmNewPassword = ref('')
+
+async function openPasswordModal() {
+	if (!(await ensurePrivileged())) return
+	oldPassword.value = ''
+	newPassword.value = ''
+	confirmNewPassword.value = ''
+	removePasswordMode.value = false
+	managePasswordModal.value.show()
+}
+
 async function savePassword() {
 	if (newPassword.value !== confirmNewPassword.value) {
 		return
@@ -931,21 +957,25 @@ async function savePassword() {
 
 	startLoading()
 	try {
-		await useBaseFetch(`auth/password`, {
-			method: 'PATCH',
-			body: {
-				old_password: auth.value.user.has_password ? oldPassword.value : null,
-				new_password: removePasswordMode.value ? null : newPassword.value,
-			},
+		await runPrivileged(async () => {
+			await useBaseFetch(`auth/password`, {
+				method: 'PATCH',
+				body: {
+					old_password: auth.value.user.has_password ? oldPassword.value : null,
+					new_password: removePasswordMode.value ? null : newPassword.value,
+				},
+			})
 		})
 		managePasswordModal.value.hide()
 		await useAuth(auth.value.token)
 	} catch (err) {
-		addNotification({
-			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
-			type: 'error',
-		})
+		if (!isReauthCancelled(err)) {
+			addNotification({
+				title: formatMessage(commonMessages.errorNotificationTitle),
+				text: err.data ? err.data.description : err,
+				type: 'error',
+			})
+		}
 	}
 	stopLoading()
 }
@@ -958,6 +988,7 @@ const twoFactorCodeInput = ref()
 const removeTwoFactorCodeInput = ref()
 const twoFactorSubmitting = ref(false)
 async function showTwoFactorModal() {
+	if (!(await ensurePrivileged())) return
 	twoFactorStep.value = 0
 	twoFactorCode.value = ''
 	twoFactorIncorrect.value = false
@@ -974,13 +1005,19 @@ async function showTwoFactorModal() {
 
 	startLoading()
 	try {
-		const res = await useBaseFetch('auth/2fa/get_secret', {
-			method: 'POST',
-		})
+		await runPrivileged(async () => {
+			const res = await useBaseFetch('auth/2fa/get_secret', {
+				method: 'POST',
+			})
 
-		twoFactorSecret.value = res.secret
-		twoFactorFlow.value = res.flow
+			twoFactorSecret.value = res.secret
+			twoFactorFlow.value = res.flow
+		})
 	} catch (err) {
+		stopLoading()
+		if (isReauthCancelled(err)) {
+			return
+		}
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
 			text: err.data ? err.data.description : err,
@@ -1012,19 +1049,23 @@ async function verifyTwoFactorCode() {
 	twoFactorIncorrect.value = false
 	startLoading()
 	try {
-		const res = await useBaseFetch('auth/2fa', {
-			method: 'POST',
-			body: {
-				code: twoFactorCode.value ? twoFactorCode.value : '',
-				flow: twoFactorFlow.value,
-			},
-		})
+		await runPrivileged(async () => {
+			const res = await useBaseFetch('auth/2fa', {
+				method: 'POST',
+				body: {
+					code: twoFactorCode.value ? twoFactorCode.value : '',
+					flow: twoFactorFlow.value,
+				},
+			})
 
-		backupCodes.value = res.backup_codes
-		twoFactorStep.value = 2
+			backupCodes.value = res.backup_codes
+			twoFactorStep.value = 2
+		})
 		await useAuth(auth.value.token)
-	} catch {
-		twoFactorIncorrect.value = true
+	} catch (err) {
+		if (!isReauthCancelled(err)) {
+			twoFactorIncorrect.value = true
+		}
 	} finally {
 		twoFactorSubmitting.value = false
 		stopLoading()
@@ -1037,16 +1078,20 @@ async function removeTwoFactor() {
 	twoFactorIncorrect.value = false
 	startLoading()
 	try {
-		await useBaseFetch('auth/2fa', {
-			method: 'DELETE',
-			body: {
-				code: twoFactorCode.value ? twoFactorCode.value.toString() : '',
-			},
+		await runPrivileged(async () => {
+			await useBaseFetch('auth/2fa', {
+				method: 'DELETE',
+				body: {
+					code: twoFactorCode.value ? twoFactorCode.value.toString() : '',
+				},
+			})
 		})
 		manageTwoFactorModal.value.hide()
 		await useAuth(auth.value.token)
-	} catch {
-		twoFactorIncorrect.value = true
+	} catch (err) {
+		if (!isReauthCancelled(err)) {
+			twoFactorIncorrect.value = true
+		}
 	} finally {
 		twoFactorSubmitting.value = false
 		stopLoading()
@@ -1101,10 +1146,16 @@ const manageProvidersColumns = computed(() => [
 async function deleteAccount() {
 	startLoading()
 	try {
-		await useBaseFetch(`user/${auth.value.user.id}`, {
-			method: 'DELETE',
+		await runPrivileged(async () => {
+			await useBaseFetch(`user/${auth.value.user.id}`, {
+				method: 'DELETE',
+			})
 		})
 	} catch (err) {
+		if (isReauthCancelled(err)) {
+			stopLoading()
+			return
+		}
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
 			text: err.data ? err.data.description : err,

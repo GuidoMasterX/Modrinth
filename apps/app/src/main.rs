@@ -45,6 +45,14 @@ async fn initialize_state(
     app.fs_scope()
         .allow_directory(state.directories.instances_dir(), true)?;
 
+    tauri::async_runtime::spawn(async {
+        if let Err(error) =
+            theseus::minecraft_skins::prewarm_skin_previews().await
+        {
+            tracing::warn!("Failed to prewarm skin previews: {error}");
+        }
+    });
+
     Ok(())
 }
 
@@ -359,6 +367,18 @@ fn main() {
                 {
                     tracing::warn!(
                         "Failed to flush pending Minecraft skin change before exit: {error}"
+                    );
+                }
+
+                if matches!(&event, tauri::RunEvent::ExitRequested { .. })
+                    && !tauri::async_runtime::block_on(
+                        theseus::analytics::drain_events(
+                            std::time::Duration::from_secs(2),
+                        ),
+                    )
+                {
+                    tracing::warn!(
+                        "Failed to send queued analytics events before exit"
                     );
                 }
 

@@ -17,6 +17,7 @@ use crate::routes::{v2_reroute, v3};
 use crate::search::SearchState;
 use crate::util::MinecraftMeta;
 use crate::util::kafka::KafkaClientState;
+use crate::util::temporal::TemporalClient;
 use actix_multipart::Multipart;
 use actix_web::http::header::ContentDisposition;
 use actix_web::web::Data;
@@ -80,7 +81,7 @@ pub struct InitialVersionData {
 
 pub(super) fn parse_mrpack_loaders(
     loaders: &[Loader],
-) -> Result<Vec<MrpackLoader>, eyre::Report> {
+) -> Result<Vec<MrpackLoader>, anyhow::Error> {
     loaders.iter().map(|loader| loader.0.parse()).collect()
 }
 
@@ -131,6 +132,7 @@ pub async fn version_create(
     session_queue: Data<AuthQueue>,
     kafka_client: Data<KafkaClientState>,
     search_state: Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, CreateError> {
     get_user_from_headers(
         &req,
@@ -278,6 +280,7 @@ pub async fn version_create(
         session_queue,
         kafka_client,
         search_state,
+        &temporal,
     )
     .await?;
 
@@ -358,6 +361,7 @@ pub async fn upload_file_to_version(
     session_queue: web::Data<AuthQueue>,
     kafka_client: web::Data<KafkaClientState>,
     search_state: Data<SearchState>,
+    temporal: web::Data<TemporalClient>,
 ) -> Result<HttpResponse, CreateError> {
     // Returns NoContent, so no need to convert to V2
     let response = v3::version_creation::upload_file_to_version(
@@ -371,6 +375,7 @@ pub async fn upload_file_to_version(
         session_queue,
         kafka_client,
         search_state,
+        &temporal,
     )
     .await?;
     Ok(response)

@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+﻿use std::fmt::Write as _;
 use std::io::{BufRead, SeekFrom};
 use std::time::SystemTime;
 
@@ -15,6 +15,8 @@ use crate::{
     prelude::Credentials,
     util::io::{self, IOError},
 };
+
+pub use crate::util::redactions::CensoredString;
 
 #[derive(Serialize, Debug)]
 pub struct Logs {
@@ -37,68 +39,6 @@ pub struct LatestLogCursor {
     pub cursor: u64,
     pub output: CensoredString,
     pub new_file: bool,
-}
-
-#[derive(Serialize, Debug)] // Not deserialize
-#[serde(transparent)]
-pub struct CensoredString(String);
-impl CensoredString {
-    pub fn censor(mut s: String, credentials_list: &[Credentials]) -> Self {
-        let Ok(username) = whoami::username_os() else {
-            return Self(
-                "[Log withheld: unable to determine computer username]".into(),
-            );
-        };
-        let username = username.to_string_lossy();
-        if username.is_empty() {
-            return Self(
-                "[Log withheld: unable to determine computer username]".into(),
-            );
-        }
-        s = s
-            .replace(&format!("/{username}/"), "/{COMPUTER_USERNAME}/")
-            .replace(&format!("\\{username}\\"), "\\{COMPUTER_USERNAME}\\");
-        for credentials in credentials_list {
-            // Use the offline profile to guarantee that this function does not cause
-            // Mojang API request, and is never delayed by a network request. The offline
-            // profile is optimistically updated on upsert from time to time anyway
-            s = s
-                .replace(&credentials.access_token, "{MINECRAFT_ACCESS_TOKEN}")
-                .replace(
-                    &credentials.offline_profile.name,
-                    "{MINECRAFT_USERNAME}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_simple().to_string(),
-                    "{MINECRAFT_UUID}",
-                )
-                .replace(
-                    &credentials.offline_profile.id.as_hyphenated().to_string(),
-                    "{MINECRAFT_UUID}",
-                );
-            if !credentials.refresh_token.is_empty() {
-                s = s.replace(
-                    &credentials.refresh_token,
-                    "{MINECRAFT_REFRESH_TOKEN}",
-                );
-            }
-        }
-
-        Self(s)
-    }
-
-    fn censor_modrinth(
-        mut self,
-        credentials: &[crate::state::ModrinthCredentials],
-    ) -> Self {
-        for credentials in credentials {
-            if !credentials.session.is_empty() {
-                self.0 =
-                    self.0.replace(&credentials.session, "{MODRINTH_SESSION}");
-            }
-        }
-        self
-    }
 }
 
 async fn censor_output(
@@ -526,7 +466,7 @@ pub async fn get_live_log_chunk(
         crate::state::get_log_buffer_since(instance_id, cursor, generation);
     if lines.is_empty() {
         return Ok(LiveLogChunk {
-            output: CensoredString(String::new()),
+            output: CensoredString::default(),
             cursor: next_cursor,
             generation: mode_generation,
             reset,
@@ -601,7 +541,7 @@ pub async fn get_generic_live_log_cursor(
         return Ok(LatestLogCursor {
             cursor: 0,
             new_file: false,
-            output: CensoredString("".to_string()),
+            output: CensoredString::default(),
         });
     }
 

@@ -2,9 +2,10 @@ use super::events::{InstallProgressReporter, emit_install_job};
 use super::model::{
     InstallCleanup, InstallErrorContext, InstallErrorView, InstallJobDisplay,
     InstallJobEventKind, InstallJobSnapshot, InstallJobState, InstallJobStatus,
-    InstallPhaseDetails, InstallPhaseId, InstallPostInstallEdit,
-    InstallProgress, InstallProgressSecondary, InstallRequest,
-    InstallRollbackState, InstallTarget, SharedInstanceInstallData,
+    InstallJobSupportDetails, InstallPhaseDetails, InstallPhaseId,
+    InstallPostInstallEdit, InstallProgress, InstallProgressSecondary,
+    InstallRequest, InstallRollbackState, InstallTarget,
+    SharedInstanceInstallData,
 };
 use super::shared_instance::{
     apply_shared_instance_content, apply_shared_instance_update,
@@ -14,6 +15,7 @@ use super::shared_instance::{
 };
 use super::{diagnostics, recovery, store};
 use crate::ErrorKind;
+use crate::analytics::{self, AppEventType};
 use crate::api::pack::install_curseforge::generate_pack_from_curseforge;
 use crate::api::pack::install_from::{
     CreatePackLocation, generate_pack_from_file,
@@ -242,10 +244,36 @@ pub async fn get_job(job_id: Uuid) -> crate::Result<InstallJobSnapshot> {
     Ok(store::get_required(job_id, &state.pool).await?.snapshot())
 }
 
-pub async fn job_support_details(job_id: Uuid) -> crate::Result<String> {
+pub async fn job_support_details(
+    job_id: Uuid,
+) -> crate::Result<InstallJobSupportDetails> {
     let state = State::get().await?;
     let job = store::get_required(job_id, &state.pool).await?;
-    diagnostics::build_job_support_details(&job, &state).await
+    let details = diagnostics::build_job_support_details(&job, &state).await?;
+    Ok(InstallJobSupportDetails {
+        details,
+        finished_modified: job
+            .status
+            .is_finished()
+            .then(|| job.modified.timestamp()),
+    })
+}
+
+pub async fn job_support_paste_url(
+    job_id: Uuid,
+) -> crate::Result<Option<String>> {
+    let state = State::get().await?;
+    store::get_support_paste_url(job_id, &state.pool).await
+}
+
+pub async fn set_job_support_paste_url(
+    job_id: Uuid,
+    url: String,
+    finished_modified: i64,
+) -> crate::Result<()> {
+    let state = State::get().await?;
+    store::set_support_paste_url(job_id, &url, finished_modified, &state.pool)
+        .await
 }
 
 /// Keeps retry setup out of the command's future.
@@ -869,6 +897,39 @@ async fn prepare_initial_instance(
     Ok(())
 }
 
+/// Queues an `InstanceCreated` analytics event for the instance a
+/// succeeded install job created, using its final loader and game version.
+async fn track_instance_created(
+    request: &InstallRequest,
+    instance_id: &str,
+    state: &State,
+) {
+    let source = match request {
+        InstallRequest::CreateInstance { .. } => "GenericCreate",
+        InstallRequest::CreateModpackInstance { .. } => "GenericModpack",
+        InstallRequest::CreateSharedInstance { .. } => "GenericShared",
+        InstallRequest::ImportInstance { .. } => "GenericImport",
+        InstallRequest::DuplicateInstance { .. } => "GenericDuplicate",
+        InstallRequest::InstallExistingInstance { .. }
+        | InstallRequest::InstallPackToExistingInstance { .. }
+        | InstallRequest::BulkUpdateContent { .. }
+        | InstallRequest::UpdateSharedInstance { .. } => return,
+    };
+
+    match crate::state::get_instance(instance_id, &state.pool).await {
+        Ok(Some(metadata)) => analytics::add_event(
+            source,
+            AppEventType::InstanceCreated {
+                info: metadata.applied_content_set.to_analytics_instance_info(),
+            },
+        ),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(
+            "Failed to load created instance {instance_id} for analytics: {error}"
+        ),
+    }
+}
+
 fn spawn_job(
     job_id: Uuid,
     registration: super::control::Registration,
@@ -1016,6 +1077,7 @@ async fn run_job_inner(
                 }
                 recovery::clear_staging_dir(&job_state, &state.content_store)
                     .await;
+                track_instance_created(&request, &instance_id, state).await;
                 if let Err(error) =
                     emit_instance(&instance_id, InstancePayloadType::Edited)
                         .await
