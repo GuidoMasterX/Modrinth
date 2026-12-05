@@ -1010,12 +1010,6 @@
   "conversation-thread.action.send-to-review-with-reply": {
     "message": "Enviar para revisão com comentário"
   },
-  "conversation-thread.action.set-to-draft": {
-    "message": "Definir como rascunho"
-  },
-  "conversation-thread.action.set-to-draft-with-reply": {
-    "message": "Definir como rascunho com comentário"
-  },
   "conversation-thread.action.withhold": {
     "message": "Reter"
   },
@@ -3316,9 +3310,6 @@
   },
   "scopes.userRead.label": {
     "message": "Ler dados de utilizador"
-  },
-  "scopes.userReadEmail.description": {
-    "message": "Ler o teu e-mail"
   },
   "scopes.userReadEmail.label": {
     "message": "Ler e-mail do utilizador"

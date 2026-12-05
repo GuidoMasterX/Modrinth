@@ -143,6 +143,7 @@ import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { handleSevereError } from '@/composables/use-error.js'
 import { useInstanceConsole } from '@/composables/useInstanceConsole'
 import { injectInstanceLaunchState } from '@/features/instances/launch-state'
+import { linkedModpackContentCountsQueryOptions } from '@/features/instances/queries'
 import InstanceSettingsModal from '@/features/instances/settings-modal/index.vue'
 import { useHiddenInstances } from '@/features/library/hidden-instances/use-hidden-instances'
 import { serverStatusQueryOptions } from '@/features/servers/queries'
@@ -366,10 +367,17 @@ async function ensureCriticalContent(targetInstanceId: string) {
 	)
 }
 
+async function prefetchLinkedContentCounts(targetInstanceId: string) {
+	const instance = await queryClient.ensureQueryData(instanceDetailQueryOptions(targetInstanceId))
+	if (!instance.link || instance.install_stage !== 'installed') return
+	await queryClient.prefetchQuery(linkedModpackContentCountsQueryOptions(targetInstanceId))
+}
+
 async function ensureCriticalInstanceData(targetInstanceId: string) {
 	await Promise.all([
 		queryClient.ensureQueryData(instanceDetailQueryOptions(targetInstanceId)),
 		ensureCriticalContent(targetInstanceId),
+		prefetchLinkedContentCounts(targetInstanceId),
 	])
 }
 

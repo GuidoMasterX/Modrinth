@@ -47,19 +47,18 @@ pub(crate) async fn refresh_content_updates(
     cache_behaviour: Option<CacheBehaviour>,
     state: &State,
 ) -> crate::Result<()> {
-    // Modrinth's per-file update lookup stays stale-while-revalidate: forcing
-    // a live lookup for every installed file burns its request budget, and a
-    // throttled response would fail the whole check. The CurseForge side is
-    // cheap (one batched request for the entire instance), so it honors the
-    // caller's behaviour and revalidates on demand.
-    check_content_updates_with_cache_behaviours(
-        instance_id,
-        None,
-        None,
-        Some(cache_behaviour.unwrap_or(CacheBehaviour::MustRevalidate)),
-        state,
-    )
-    .await?;
+    let curseforge_cache_behaviour =
+        Some(cache_behaviour.unwrap_or(CacheBehaviour::MustRevalidate));
+    tokio::try_join!(
+        check_content_updates_with_cache_behaviours(
+            instance_id,
+            None,
+            Some(CacheBehaviour::Bypass),
+            curseforge_cache_behaviour,
+            state,
+        ),
+        super::refresh_linked_modpack_update(instance_id, state),
+    )?;
 
     Ok(())
 }

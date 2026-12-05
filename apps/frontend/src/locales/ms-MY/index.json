@@ -809,12 +809,6 @@
   "conversation-thread.action.send-to-review-with-reply": {
     "message": "Hantar untuk semakan dengan balasan"
   },
-  "conversation-thread.action.set-to-draft": {
-    "message": "Tetapkan kepada draf"
-  },
-  "conversation-thread.action.set-to-draft-with-reply": {
-    "message": "Tetapkan kepada draf dengan balasan"
-  },
   "conversation-thread.action.withhold": {
     "message": "Tahan"
   },
@@ -3421,9 +3415,6 @@
   },
   "scopes.userRead.label": {
     "message": "Baca data pengguna"
-  },
-  "scopes.userReadEmail.description": {
-    "message": "Membaca e-mel anda"
   },
   "scopes.userReadEmail.label": {
     "message": "Baca e-mel pengguna"

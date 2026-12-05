@@ -57,7 +57,7 @@ export function setupFilePickerProvider() {
 		async pickImage() {
 			const result = await open({
 				multiple: false,
-				filters: [{ name: 'Image', extensions: ['png', 'jpeg', 'jpg', 'svg', 'webp', 'gif'] }],
+				filters: [{ name: 'Image', extensions: ['png', 'jpeg', 'jpg', 'webp', 'gif'] }],
 			})
 			if (!result) return null
 			const path = getDialogPath(result)

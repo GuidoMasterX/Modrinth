@@ -1130,12 +1130,6 @@
   "conversation-thread.action.send-to-review-with-reply": {
     "message": "Presenta per la revisione con risposta"
   },
-  "conversation-thread.action.set-to-draft": {
-    "message": "Imposta come bozza"
-  },
-  "conversation-thread.action.set-to-draft-with-reply": {
-    "message": "Imposta come bozza con risposta"
-  },
   "conversation-thread.action.withhold": {
     "message": "Sospendi"
   },
@@ -3018,7 +3012,7 @@
     "message": "Abbonati a Modrinth+"
   },
   "layout.nav.use-signed-out": {
-    "message": "Uso disconnesso"
+    "message": "Da disconnesso"
   },
   "layout.publish.email-verification-required.description": {
     "message": "Devi verificare l'indirizzo email prima di pubblicare su Modrinth."
@@ -5220,7 +5214,7 @@
     "message": "Leggere dati utente"
   },
   "scopes.userReadEmail.description": {
-    "message": "Vedere la tua email"
+    "message": "Leggere il tuo indirizzo email"
   },
   "scopes.userReadEmail.label": {
     "message": "Leggere email utente"
