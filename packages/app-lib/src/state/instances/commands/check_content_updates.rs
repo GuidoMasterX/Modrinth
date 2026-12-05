@@ -53,7 +53,7 @@ pub(crate) async fn refresh_content_updates(
         check_content_updates_with_cache_behaviours(
             instance_id,
             None,
-            Some(CacheBehaviour::Bypass),
+            None,
             curseforge_cache_behaviour,
             state,
         ),

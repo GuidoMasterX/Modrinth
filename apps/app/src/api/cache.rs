@@ -189,7 +189,8 @@ pub async fn get_curseforge_project_versions(
             });
 
     if let Some(versions) = versions.as_mut() {
-        versions.sort_by(|a, b| b.date_published.cmp(&a.date_published));
+        versions
+            .sort_by_key(|version| std::cmp::Reverse(version.date_published));
     }
 
     Ok(versions)

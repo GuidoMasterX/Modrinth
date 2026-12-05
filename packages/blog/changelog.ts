@@ -11,6 +11,27 @@ export type VersionEntry = {
 
 const VERSIONS: VersionEntry[] = [
 	{
+		date: `2026-12-05T12:00:00+00:00`,
+		product: 'app',
+		version: '0.2.4-local',
+		body: `## Added
+- Sandboxing, which launches instances in an isolated environment on Windows, macOS, and Linux.
+- Instant saving in the app, instance, and Game settings modals.
+
+## Changed
+- CurseForge source switching, update checks, and modpack updates continue to work after the content loading changes.
+
+## Fixed
+- Fixed startup and launch failing with a rate-limit error when Minecraft sign-in was temporarily throttled.
+- Fixed the Content tab failing to load when Modrinth update checks were rate limited.
+- Fixed files added to CurseForge modpack instances not being tracked until a manual refresh.
+- Fixed saved Java argument presets not appearing in instance Java settings.
+- Fixed modpack updates failing when the installed modpack version was no longer available.
+- Fixed exported modpacks using the wrong name or containing characters Windows cannot use.
+- Fixed SVG files being offered as instance icons.
+- Fixed dragged jar files bypassing the external file warning.`,
+	},
+	{
 		date: `2026-12-02T15:36:54+00:00`,
 		product: 'app',
 		version: '0.24.0',

@@ -175,6 +175,10 @@ impl MinecraftAuthenticationError {
     pub(crate) fn error_code(&self) -> MinecraftAuthErrorCode {
         match self {
             Self::DeserializeResponse {
+                status_code: StatusCode::TOO_MANY_REQUESTS,
+                ..
+            } => MinecraftAuthErrorCode::RateLimited,
+            Self::DeserializeResponse {
                 step: MinecraftAuthStep::RefreshOAuthToken,
                 ..
             } => MinecraftAuthErrorCode::TokenExpired,
@@ -182,11 +186,6 @@ impl MinecraftAuthenticationError {
                 step: MinecraftAuthStep::SisuAuthenticate,
                 ..
             } => MinecraftAuthErrorCode::ClockOutOfSync,
-            Self::DeserializeResponse {
-                step: MinecraftAuthStep::MinecraftToken,
-                status_code: StatusCode::TOO_MANY_REQUESTS,
-                ..
-            } => MinecraftAuthErrorCode::RateLimited,
             Self::DeserializeResponse {
                 step: MinecraftAuthStep::MinecraftToken,
                 status_code,
@@ -249,6 +248,15 @@ impl MinecraftAuthenticationError {
             } if serde_json::from_str::<OAuthErrorResponse>(raw)
                 .is_ok_and(|response| response.error == "invalid_grant")
         )
+    }
+
+    fn can_fall_back_to_stale_credentials(&self) -> bool {
+        matches!(self.error_code(), MinecraftAuthErrorCode::RateLimited)
+            || matches!(
+                self,
+                Self::Request { source, .. }
+                    if source.is_connect() || source.is_timeout()
+            )
     }
 }
 
@@ -631,11 +639,10 @@ impl Credentials {
                     let auth_error =
                         err.downcast_ref::<MinecraftAuthenticationError>();
 
-                    if let Some(MinecraftAuthenticationError::Request {
-                        source,
-                        ..
-                    }) = auth_error
-                        && (source.is_connect() || source.is_timeout())
+                    if creds.expires > Utc::now()
+                        && auth_error.is_some_and(
+                            MinecraftAuthenticationError::can_fall_back_to_stale_credentials,
+                        )
                     {
                         return Ok(Some(creds));
                     }
@@ -662,8 +669,9 @@ impl Credentials {
         }
     }
 
-    /// Fetches the currently selected credentials from the database, attempting
-    /// to refresh them if they are expired.
+    /// Fetches the currently selected credentials from the database without
+    /// refreshing them. Call [`get_default_credential`](Self::get_default_credential)
+    /// when a fresh access token is required.
     pub async fn get_active(
         exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite> + Copy,
     ) -> crate::Result<Option<Self>> {
@@ -678,27 +686,20 @@ impl Credentials {
         .fetch_optional(exec)
         .await?;
 
-        Ok(match res {
-            Some(x) => {
-                let mut credentials = Self {
-                    offline_profile: MinecraftProfile {
-                        id: Uuid::parse_str(&x.uuid).unwrap_or_default(),
-                        name: x.username,
-                        ..MinecraftProfile::default()
-                    },
-                    access_token: x.access_token,
-                    refresh_token: x.refresh_token,
-                    expires: Utc
-                        .timestamp_opt(x.expires, 0)
-                        .single()
-                        .unwrap_or_else(Utc::now),
-                    active: x.active == 1,
-                };
-                credentials.refresh(exec).await.ok();
-                Some(credentials)
-            }
-            None => None,
-        })
+        Ok(res.map(|x| Self {
+            offline_profile: MinecraftProfile {
+                id: Uuid::parse_str(&x.uuid).unwrap_or_default(),
+                name: x.username,
+                ..MinecraftProfile::default()
+            },
+            access_token: x.access_token,
+            refresh_token: x.refresh_token,
+            expires: Utc
+                .timestamp_opt(x.expires, 0)
+                .single()
+                .unwrap_or_else(Utc::now),
+            active: x.active == 1,
+        }))
     }
 
     pub async fn get_all(
@@ -714,7 +715,7 @@ impl Credentials {
         .fetch(exec)
         .try_fold(DashMap::new(), |acc, x| {
             let uuid = Uuid::parse_str(&x.uuid).unwrap_or_default();
-            let mut credentials = Self {
+            let credentials = Self {
                 offline_profile: MinecraftProfile {
                     id: uuid,
                     name: x.username,
@@ -730,7 +731,6 @@ impl Credentials {
             };
 
             async move {
-                credentials.refresh(exec).await.ok();
                 acc.insert(uuid, credentials);
 
                 Ok(acc)
@@ -1786,4 +1786,50 @@ fn generate_oauth_challenge() -> String {
 
     let bytes: Vec<u8> = (0..64).map(|_| rng.random::<u8>()).collect();
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deserialize_error(
+        step: MinecraftAuthStep,
+        status_code: StatusCode,
+    ) -> MinecraftAuthenticationError {
+        MinecraftAuthenticationError::DeserializeResponse {
+            step,
+            raw: "{}".to_string(),
+            source: serde_json::from_str::<serde_json::Value>("").unwrap_err(),
+            status_code,
+        }
+    }
+
+    #[test]
+    fn rate_limited_minecraft_token_can_use_stale_credentials() {
+        let error = deserialize_error(
+            MinecraftAuthStep::MinecraftToken,
+            StatusCode::TOO_MANY_REQUESTS,
+        );
+        assert!(error.can_fall_back_to_stale_credentials());
+        assert_eq!(error.code(), "minecraft_auth_rate_limited");
+    }
+
+    #[test]
+    fn rate_limit_takes_precedence_over_token_expired() {
+        let error = deserialize_error(
+            MinecraftAuthStep::RefreshOAuthToken,
+            StatusCode::TOO_MANY_REQUESTS,
+        );
+        assert!(error.can_fall_back_to_stale_credentials());
+        assert_eq!(error.code(), "minecraft_auth_rate_limited");
+    }
+
+    #[test]
+    fn server_error_does_not_use_stale_credentials() {
+        let error = deserialize_error(
+            MinecraftAuthStep::MinecraftToken,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        );
+        assert!(!error.can_fall_back_to_stale_credentials());
+    }
 }

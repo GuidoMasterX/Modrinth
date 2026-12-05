@@ -23,6 +23,7 @@ use crate::{ErrorKind, State};
 use anyhow::{Context, bail};
 use dashmap::DashMap;
 use futures::StreamExt;
+use path_util::SafeRelativeUtf8UnixPathBuf;
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
 
@@ -1009,6 +1010,10 @@ async fn content_projects_for_scope_inner(
         &state.pool,
     )
     .await?;
+    // Filtering only controls the listing output. Metadata detection and
+    // matching still need every file so user-added files become tracked
+    // entries even when the current view excludes untracked files.
+    let files_for_tracking = files.clone();
     files.retain(|file| {
         !file.missing
             && project_type_for_file(file).is_some()
@@ -1018,7 +1023,7 @@ async fn content_projects_for_scope_inner(
                 entries_by_file_id.get(file.id.as_str()).copied(),
             )
     });
-    let hashes = files
+    let hashes = files_for_tracking
         .iter()
         .map(|file| file.sha1.as_str())
         .collect::<Vec<_>>();
@@ -1045,7 +1050,7 @@ async fn content_projects_for_scope_inner(
     let cf_metadata_by_hash = detect_curseforge_metadata(
         state,
         &resolved.instance,
-        &files,
+        &files_for_tracking,
         &entries_by_file_id,
         &file_info_by_hash,
         file_info_live,
@@ -1060,7 +1065,7 @@ async fn content_projects_for_scope_inner(
     {
         if let Err(err) = super::apply_content_install::track_matched_files(
             &resolved.instance.id,
-            &files,
+            &files_for_tracking,
             &entries_by_file_id,
             &file_info_by_hash,
             &cf_metadata_by_hash,
@@ -1115,21 +1120,35 @@ async fn content_projects_for_scope_inner(
         .collect::<Vec<_>>();
     let update_key_refs =
         update_keys.iter().map(String::as_str).collect::<Vec<_>>();
-    let file_updates_live = matches!(
+    let (file_updates, file_updates_live) = if matches!(
         cache_behaviour,
         Some(CacheBehaviour::MustRevalidate | CacheBehaviour::Bypass)
-    );
-    let file_updates = if file_updates_live {
-        CachedEntry::get_file_update_many(
-            &update_key_refs,
-            cache_behaviour,
-            &state.pool,
-            &state.api_semaphore,
+    ) {
+        cached_or_stale(
+            CachedEntry::get_file_update_many(
+                &update_key_refs,
+                cache_behaviour,
+                &state.pool,
+                &state.api_semaphore,
+            ),
+            CachedEntry::get_file_update_many(
+                &update_key_refs,
+                Some(CacheBehaviour::StaleWhileRevalidateSkipOffline),
+                &state.pool,
+                &state.api_semaphore,
+            ),
+            "Modrinth version updates",
         )
-        .await?
+        .await
     } else {
-        CachedEntry::get_cached_file_update_many(&update_key_refs, &state.pool)
-            .await?
+        (
+            CachedEntry::get_cached_file_update_many(
+                &update_key_refs,
+                &state.pool,
+            )
+            .await?,
+            false,
+        )
     };
     let mut updates_by_hash =
         super::check_content_updates::resolve_update_versions(
@@ -2382,7 +2401,7 @@ async fn get_modpack_identifiers(
     let mrpack_path = mrpack_file.path().to_path_buf();
     let cancel = tokio_util::sync::CancellationToken::new();
     let _cancel_guard = cancel.clone().drop_guard();
-    let (hashes, project_ids) =
+    let (hashes, project_ids, paths) =
         tokio::task::spawn_blocking(move || -> crate::Result<_> {
             use std::io::{BufReader, Read};
 
@@ -2439,6 +2458,8 @@ async fn get_modpack_identifiers(
                 .collect::<HashSet<_>>()
                 .into_iter()
                 .collect::<Vec<_>>();
+            let mut paths = vec!["icon.png".to_string()];
+            paths.extend(pack.files.iter().map(|file| file.path.to_string()));
             let mut buffer = vec![0_u8; 256 * 1024];
             for index in 0..archive.len() {
                 if cancel.is_cancelled() {
@@ -2460,6 +2481,26 @@ async fn get_modpack_identifiers(
                 if !is_override {
                     continue;
                 }
+                let relative_override = {
+                    let entry = archive.by_index_raw(index)?;
+                    entry.name().ok().and_then(|filename| {
+                        if filename.ends_with('/') {
+                            return None;
+                        }
+                        filename
+                            .strip_prefix("overrides/")
+                            .or_else(|| {
+                                filename.strip_prefix("client-overrides/")
+                            })
+                            .map(str::to_string)
+                    })
+                };
+                if let Some(relative_override) = relative_override
+                    && let Ok(relative) =
+                        SafeRelativeUtf8UnixPathBuf::try_from(relative_override)
+                {
+                    paths.push(relative.to_string());
+                }
                 let mut reader = archive.by_index(index)?;
                 let mut hasher = sha1_smol::Sha1::new();
                 loop {
@@ -2478,7 +2519,7 @@ async fn get_modpack_identifiers(
                 }
                 hashes.push(hasher.hexdigest());
             }
-            Ok((hashes, project_ids))
+            Ok((hashes, project_ids, paths))
         })
         .await??;
 
@@ -2486,7 +2527,7 @@ async fn get_modpack_identifiers(
         version_id,
         hashes.clone(),
         project_ids.clone(),
-        Vec::new(),
+        paths,
         pool,
     )
     .await?;
